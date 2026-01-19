@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Viewer - NVIDIA Translation Test</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>👁️ Viewer Mode</h1>
+            <p class="subtitle">Watching Mandarin Translation</p>
+            <a href="index.html" class="back-link">← Back</a>
+        </div>
+
+        <div class="status-bar">
+            <div class="status-item">
+                <span class="label">Status:</span>
+                <span id="connection-status" class="value">Disconnected</span>
+            </div>
+            <div class="status-item">
+                <span class="label">Latency:</span>
+                <span id="latency" class="value">-- ms</span>
+            </div>
+            <div class="status-item">
+                <span class="label">Quality:</span>
+                <span id="quality" class="value">720p</span>
+            </div>
+            <div class="status-item">
+                <span class="label">Viewers:</span>
+                <span id="viewer-count" class="value">0</span>
+            </div>
+        </div>
+
+        <div class="video-container large">
+            <h3>Translated Stream (Mandarin)</h3>
+            <video id="remoteVideo" autoplay playsinline muted controls></video>
+            <div class="video-overlay">
+                <span id="stream-status">Waiting for stream...</span>
+            </div>
+        </div>
+
+        <div class="controls">
+            <button id="connectBtn" class="btn btn-large btn-success" onclick="connectToStream()">
+                📺 Connect to Stream
+            </button>
+            <button id="disconnectBtn" class="btn btn-large btn-danger" onclick="disconnectFromStream()" style="display: none;">
+                ⏹️ Disconnect
+            </button>
+        </div>
+
+        <div class="metrics-panel">
+            <h3>📊 Streaming Metrics</h3>
+            <div class="metrics-grid">
+                <div class="metric-card">
+                    <div class="metric-label">Video Latency</div>
+                    <div class="metric-value" id="metric-video-latency">-- ms</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">Audio Latency</div>
+                    <div class="metric-value" id="metric-audio-latency">-- ms</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">Buffer Health</div>
+                    <div class="metric-value" id="metric-buffer">--%</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">Packet Loss</div>
+                    <div class="metric-value" id="metric-packet-loss">--%</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">Bitrate</div>
+                    <div class="metric-value" id="metric-bitrate">-- kbps</div>
+                </div>
+                <div class="metric-card highlighted">
+                    <div class="metric-label">End-to-End Latency</div>
+                    <div class="metric-value" id="metric-total">-- ms</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="transcript-panel">
+            <h3>📝 Live Transcript</h3>
+            <div class="transcript-box" id="transcript">
+                <div class="transcript-item">
+                    <span class="lang-label">ZH:</span>
+                    <span class="text">Waiting for translation...</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="interactive-panel" style="display: none;" id="interactive-panel">
+            <h3>🎤 Interactive Mode</h3>
+            <p class="info-text">Streamer has enabled viewer interaction</p>
+            <button id="requestSpeakBtn" class="btn btn-primary" onclick="requestToSpeak()">
+                🙋 Request to Speak
+            </button>
+            <div id="speaking-controls" style="display: none;">
+                <video id="localVideo" autoplay muted playsinline style="max-width: 320px; border-radius: 8px;"></video>
+                <button class="btn btn-danger" onclick="stopSpeaking()">
+                    🔇 Stop Speaking
+                </button>
+            </div>
+        </div>
+
+        <div class="cost-warning">
+            ⚠️ GCP costs: $1.11/hour while streaming (streamer pays)
+        </div>
+    </div>
+
+    <script src="js/webrtc.js"></script>
+    <script src="js/metrics.js"></script>
+    <script>
+        let peerConnection;
+        let socket;
+        let isConnected = false;
+        let localStream; // For interactive mode
+        let remoteStreamSet = false; // Track if we've already set the remote stream
+
+        async function connectToStream() {
+            try {
+                // Connect to signaling server
+                socket = new WebSocket('ws://34.138.147.138:3000');
+
+                socket.onopen = () => {
+                    console.log('Connected to signaling server');
+                    socket.send(JSON.stringify({
+                        type: 'join',
+                        role: 'viewer'
+                    }));
+
+                    document.getElementById('connection-status').textContent = 'Connected';
+                    document.getElementById('connection-status').className = 'value online';
+                    document.getElementById('stream-status').textContent = 'Receiving stream...';
+
+                    isConnected = true;
+                    document.getElementById('connectBtn').style.display = 'none';
+                    document.getElementById('disconnectBtn').style.display = 'inline-block';
+                };
+
+                socket.onmessage = handleSignalingMessage;
+
+                socket.onerror = (error) => {
+                    console.error('WebSocket error:', error);
+                    alert('Failed to connect to server. Make sure the signaling server is running.');
+                };
+
+            } catch (error) {
+                console.error('Error connecting to stream:', error);
+                alert('Failed to connect to stream.');
+            }
+        }
+
+        function disconnectFromStream() {
+            if (peerConnection) {
+                peerConnection.close();
+                peerConnection = null;
+            }
+
+            if (socket) {
+                socket.close();
+            }
+
+            if (localStream) {
+                localStream.getTracks().forEach(track => track.stop());
+                localStream = null;
+            }
+
+            isConnected = false;
+            remoteStreamSet = false; // Reset for next connection
+            document.getElementById('connectBtn').style.display = 'inline-block';
+            document.getElementById('disconnectBtn').style.display = 'none';
+            document.getElementById('connection-status').textContent = 'Disconnected';
+            document.getElementById('connection-status').className = 'value offline';
+            document.getElementById('stream-status').textContent = 'Waiting for stream...';
+            document.getElementById('interactive-panel').style.display = 'none';
+        }
+
+        function handleSignalingMessage(event) {
+            const message = JSON.parse(event.data);
+
+            switch (message.type) {
+                case 'viewer-count':
+                    document.getElementById('viewer-count').textContent = message.count;
+                    break;
+
+                case 'metrics':
+                    updateMetrics(message.data);
+                    break;
+
+                case 'transcript':
+                    updateTranscript(message.mandarin);
+                    break;
+
+                case 'interactive-enabled':
+                    document.getElementById('interactive-panel').style.display = 'block';
+                    break;
+
+                case 'interactive-disabled':
+                    document.getElementById('interactive-panel').style.display = 'none';
+                    stopSpeaking();
+                    break;
+
+                case 'offer':
+                    handleOffer(message.offer);
+                    break;
+
+                case 'ice-candidate':
+                    handleIceCandidate(message.candidate);
+                    break;
+            }
+        }
+
+        async function handleOffer(offer) {
+            // Create peer connection
+            peerConnection = new RTCPeerConnection({
+                iceServers: [
+                    { urls: 'stun:stun.l.google.com:19302' },
+                    { urls: 'stun:stun1.l.google.com:19302' },
+                    {
+                        urls: 'turn:openrelay.metered.ca:80',
+                        username: 'openrelayproject',
+                        credential: 'openrelayproject'
+                    },
+                    {
+                        urls: 'turn:openrelay.metered.ca:443',
+                        username: 'openrelayproject',
+                        credential: 'openrelayproject'
+                    }
+                ]
+            });
+
+            peerConnection.ontrack = (event) => {
+                console.log('%c🎬 ONTRACK EVENT', 'background: #222; color: #bada55; font-size: 16px; font-weight: bold');
+                console.log('Track kind:', event.track.kind);
+                console.log('Track readyState:', event.track.readyState);
+                console.log('Track enabled:', event.track.enabled);
+                console.log('Track muted:', event.track.muted);
+
+                const videoElement = document.getElementById('remoteVideo');
+                console.log('Video element state:', {
+                    hasSrcObject: !!videoElement.srcObject,
+                    readyState: videoElement.readyState,
+                    paused: videoElement.paused,
+                    muted: videoElement.muted
+                });
+
+                // Set srcObject on first track
+                if (!videoElement.srcObject) {
+                    videoElement.srcObject = event.streams[0];
+                    console.log('%c✅ Set srcObject', 'background: green; color: white');
+                    console.log('Stream tracks:', event.streams[0].getTracks().length);
+
+                    // Add video element event listeners
+                    videoElement.onloadedmetadata = () => console.log('🎥 loadedmetadata (readyState=' + videoElement.readyState + ')');
+                    videoElement.onloadeddata = () => console.log('🎥 loadeddata (readyState=' + videoElement.readyState + ')');
+                    videoElement.oncanplay = () => {
+                        console.log('🎥 canplay - trying to play now!');
+                        videoElement.play().catch(e => console.error('Auto-play failed:', e));
+                    };
+                    videoElement.onplaying = () => {
+                        console.log('%c🎥 VIDEO IS PLAYING!', 'background: green; color: white; font-size: 20px');
+                        document.getElementById('stream-status').style.display = 'none';
+                    };
+                    videoElement.onerror = (e) => console.error('🎥 VIDEO ERROR:', e);
+                }
+
+                // Try to play after delay
+                setTimeout(() => {
+                    console.log('%c🔄 Manual play attempt', 'background: blue; color: white');
+                    console.log('Video readyState:', videoElement.readyState);
+                    console.log('Stream active:', videoElement.srcObject ? videoElement.srcObject.active : false);
+
+                    videoElement.play()
+                        .then(() => console.log('%c✅ MANUAL PLAY SUCCESS', 'background: green; color: white; font-size: 18px'))
+                        .catch(e => console.error('%c❌ MANUAL PLAY FAILED:', 'background: red; color: white', e.message));
+                }, 500);
+            };
+
+            peerConnection.onicecandidate = (event) => {
+                if (event.candidate) {
+                    socket.send(JSON.stringify({
+                        type: 'ice-candidate',
+                        candidate: event.candidate
+                    }));
+                }
+            };
+
+            await peerConnection.setRemoteDescription(offer);
+            const answer = await peerConnection.createAnswer();
+            await peerConnection.setLocalDescription(answer);
+
+            socket.send(JSON.stringify({
+                type: 'answer',
+                answer: answer
+            }));
+        }
+
+        function handleIceCandidate(candidate) {
+            if (peerConnection) {
+                peerConnection.addIceCandidate(new RTCIceCandidate(candidate));
+            }
+        }
+
+        function updateMetrics(metrics) {
+            if (metrics.videoLatency) {
+                document.getElementById('metric-video-latency').textContent = metrics.videoLatency + ' ms';
+            }
+            if (metrics.audioLatency) {
+                document.getElementById('metric-audio-latency').textContent = metrics.audioLatency + ' ms';
+            }
+            if (metrics.buffer) {
+                document.getElementById('metric-buffer').textContent = metrics.buffer + '%';
+            }
+            if (metrics.packetLoss) {
+                document.getElementById('metric-packet-loss').textContent = metrics.packetLoss + '%';
+            }
+            if (metrics.bitrate) {
+                document.getElementById('metric-bitrate').textContent = Math.round(metrics.bitrate / 1000) + ' kbps';
+            }
+            if (metrics.total) {
+                const totalLatency = metrics.total;
+                document.getElementById('metric-total').textContent = totalLatency + ' ms';
+                document.getElementById('latency').textContent = totalLatency + ' ms';
+
+                // Color code latency
+                const elem = document.getElementById('metric-total');
+                if (totalLatency < 500) {
+                    elem.style.color = '#28a745';
+                } else if (totalLatency < 1000) {
+                    elem.style.color = '#ffc107';
+                } else {
+                    elem.style.color = '#dc3545';
+                }
+            }
+        }
+
+        function updateTranscript(mandarin) {
+            const transcriptBox = document.getElementById('transcript');
+            const item = document.createElement('div');
+            item.className = 'transcript-item';
+            item.innerHTML = `
+                <span class="lang-label">ZH:</span>
+                <span class="text">${mandarin}</span>
+            `;
+            transcriptBox.insertBefore(item, transcriptBox.firstChild);
+
+            // Keep only last 10 items
+            while (transcriptBox.children.length > 10) {
+                transcriptBox.removeChild(transcriptBox.lastChild);
+            }
+        }
+
+        async function requestToSpeak() {
+            try {
+                // Get camera and microphone
+                localStream = await navigator.mediaDevices.getUserMedia({
+                    video: { width: 640, height: 480 },
+                    audio: {
+                        echoCancellation: true,
+                        noiseSuppression: true,
+                        sampleRate: 16000
+                    }
+                });
+
+                document.getElementById('localVideo').srcObject = localStream;
+                document.getElementById('speaking-controls').style.display = 'block';
+                document.getElementById('requestSpeakBtn').style.display = 'none';
+
+                // Send request to server
+                socket.send(JSON.stringify({
+                    type: 'request-speak'
+                }));
+
+            } catch (error) {
+                console.error('Error accessing camera/microphone:', error);
+                alert('Failed to access camera/microphone. Please grant permissions.');
+            }
+        }
+
+        function stopSpeaking() {
+            if (localStream) {
+                localStream.getTracks().forEach(track => track.stop());
+                localStream = null;
+            }
+
+            document.getElementById('speaking-controls').style.display = 'none';
+            document.getElementById('requestSpeakBtn').style.display = 'inline-block';
+
+            socket.send(JSON.stringify({
+                type: 'stop-speak'
+            }));
+        }
+
+        // Cleanup on page unload
+        window.addEventListener('beforeunload', () => {
+            if (isConnected) {
+                disconnectFromStream();
+            }
+        });
+    </script>
+</body>
+</html>

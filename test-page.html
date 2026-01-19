@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NVIDIA Video Translation & Lip-Sync Test</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 28px;
+        }
+
+        .subtitle {
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+
+        .step {
+            background: #f8f9fa;
+            border-radius: 12px;
+            padding: 25px;
+            margin-bottom: 20px;
+            border-left: 4px solid #667eea;
+        }
+
+        .step-title {
+            font-size: 18px;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+        }
+
+        .step-number {
+            background: #667eea;
+            color: white;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-right: 10px;
+            font-size: 14px;
+        }
+
+        .upload-zone {
+            border: 2px dashed #667eea;
+            border-radius: 8px;
+            padding: 30px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            background: white;
+        }
+
+        .upload-zone:hover {
+            border-color: #764ba2;
+            background: #f8f9fa;
+        }
+
+        .upload-zone.dragover {
+            background: #e9ecef;
+            border-color: #764ba2;
+        }
+
+        input[type="file"] {
+            display: none;
+        }
+
+        .btn {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-decoration: none;
+            display: inline-block;
+        }
+
+        .btn:hover {
+            background: #764ba2;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-secondary {
+            background: #6c757d;
+        }
+
+        .btn-secondary:hover {
+            background: #5a6268;
+        }
+
+        .video-preview {
+            margin-top: 15px;
+            border-radius: 8px;
+            overflow: hidden;
+            display: none;
+        }
+
+        .video-preview video {
+            width: 100%;
+            max-height: 400px;
+            display: block;
+        }
+
+        .file-info {
+            margin-top: 10px;
+            padding: 10px;
+            background: white;
+            border-radius: 6px;
+            font-size: 13px;
+            color: #666;
+            display: none;
+        }
+
+        .audio-player {
+            width: 100%;
+            margin-top: 15px;
+            display: none;
+        }
+
+        .instruction {
+            background: #fff3cd;
+            border: 1px solid #ffc107;
+            border-radius: 6px;
+            padding: 12px;
+            margin-top: 15px;
+            font-size: 13px;
+            color: #856404;
+        }
+
+        .link-box {
+            background: white;
+            border: 1px solid #dee2e6;
+            border-radius: 6px;
+            padding: 15px;
+            margin-top: 15px;
+        }
+
+        .link-box a {
+            color: #667eea;
+            text-decoration: none;
+            font-weight: 600;
+        }
+
+        .link-box a:hover {
+            text-decoration: underline;
+        }
+
+        .status {
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 600;
+            display: inline-block;
+            margin-top: 10px;
+        }
+
+        .status.ready {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .status.waiting {
+            background: #d1ecf1;
+            color: #0c5460;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        .grid-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-top: 20px;
+        }
+
+        @media (max-width: 768px) {
+            .grid-2 {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>NVIDIA Video Translation & Lip-Sync Test</h1>
+        <p class="subtitle">Russian → Mandarin Translation Pipeline Testing</p>
+
+        <!-- Step 1: Upload Video -->
+        <div class="step">
+            <div class="step-title">
+                <span class="step-number">1</span>
+                Upload Your Test Video (Russian)
+            </div>
+            <div class="upload-zone" id="videoUpload">
+                <p style="font-size: 48px; margin-bottom: 10px;">📹</p>
+                <p style="font-weight: 600; margin-bottom: 5px;">Click to upload or drag and drop</p>
+                <p style="font-size: 13px; color: #666;">MP4, MOV, AVI (Max 500MB)</p>
+                <input type="file" id="videoInput" accept="video/*">
+            </div>
+            <div class="video-preview" id="videoPreview">
+                <video controls id="originalVideo"></video>
+            </div>
+            <div class="file-info" id="videoInfo"></div>
+            <div class="button-group" id="videoButtons" style="display: none;">
+                <button class="btn" onclick="extractAudio()">Extract Audio →</button>
+                <button class="btn btn-secondary" onclick="resetVideo()">Reset</button>
+            </div>
+        </div>
+
+        <!-- Step 2: Extract Audio -->
+        <div class="step">
+            <div class="step-title">
+                <span class="step-number">2</span>
+                Extract Audio from Video
+            </div>
+            <p style="font-size: 14px; color: #666; margin-bottom: 15px;">
+                The audio will be extracted and ready for NVIDIA Riva translation.
+            </p>
+            <div class="status waiting" id="audioStatus">Waiting for video upload...</div>
+            <audio controls class="audio-player" id="audioPlayer"></audio>
+            <div class="button-group" id="audioButtons" style="display: none;">
+                <button class="btn" onclick="downloadAudio()">⬇ Download Audio (Russian)</button>
+            </div>
+        </div>
+
+        <!-- Step 3: NVIDIA Riva Translation -->
+        <div class="step">
+            <div class="step-title">
+                <span class="step-number">3</span>
+                Translate Audio (Russian → Mandarin)
+            </div>
+            <div class="instruction">
+                <strong>📝 Manual Step:</strong> Download the Russian audio above, then upload it to NVIDIA Riva playground for translation.
+            </div>
+            <div class="link-box">
+                <p style="margin-bottom: 10px; font-weight: 600;">NVIDIA Canary ASR (Russian Transcription):</p>
+                <a href="https://build.nvidia.com/nvidia/canary-1b-asr" target="_blank" style="display: block; margin-bottom: 10px;">
+                    🔗 NVIDIA Canary ASR Playground (Supports Russian!)
+                </a>
+                <p style="margin-top: 10px; font-size: 13px; color: #666;">
+                    Upload your Russian audio → Select "Russian" language → Get transcription
+                </p>
+            </div>
+            <div style="margin-top: 15px; padding: 12px; background: #f8f9fa; border-radius: 6px;">
+                <p style="font-size: 13px; font-weight: 600; margin-bottom: 8px;">After transcription, use Python for translation:</p>
+                <code style="background: #fff; padding: 8px; display: block; border-radius: 4px; font-size: 12px;">
+                    python complete_pipeline.py skip "YOUR_RUSSIAN_TEXT"
+                </code>
+            </div>
+            <div style="margin-top: 20px;">
+                <label style="display: block; margin-bottom: 8px; font-weight: 600; font-size: 14px;">
+                    Upload Translated Mandarin Audio:
+                </label>
+                <div class="upload-zone" id="mandarinUpload">
+                    <p style="font-size: 40px; margin-bottom: 8px;">🎵</p>
+                    <p style="font-weight: 600; font-size: 14px;">Upload Mandarin audio from NVIDIA Riva</p>
+                    <input type="file" id="mandarinInput" accept="audio/*">
+                </div>
+                <audio controls class="audio-player" id="mandarinPlayer"></audio>
+            </div>
+        </div>
+
+        <!-- Step 4: NVIDIA Maxine Lip-Sync -->
+        <div class="step">
+            <div class="step-title">
+                <span class="step-number">4</span>
+                Lip-Sync with NVIDIA Maxine
+            </div>
+            <div class="instruction">
+                <strong>📝 Manual Step:</strong> Extract a frame from your original video, then use NVIDIA Maxine Audio2Face playground.
+            </div>
+            <div class="button-group">
+                <button class="btn" onclick="extractFrame()" id="extractFrameBtn" disabled>
+                    📸 Extract Video Frame
+                </button>
+            </div>
+            <canvas id="frameCanvas" style="display: none;"></canvas>
+            <img id="framePreview" style="max-width: 100%; border-radius: 8px; margin-top: 15px; display: none;">
+            <div class="button-group" id="frameButtons" style="display: none;">
+                <button class="btn" onclick="downloadFrame()">⬇ Download Frame</button>
+            </div>
+
+            <div class="link-box" style="margin-top: 20px;">
+                <p style="margin-bottom: 10px; font-weight: 600;">NVIDIA Maxine Audio2Face-2D:</p>
+                <a href="https://build.nvidia.com/nvidia/audio2face-2d" target="_blank">
+                    🔗 Open NVIDIA Maxine Audio2Face Playground
+                </a>
+                <p style="margin-top: 10px; font-size: 13px; color: #666;">
+                    Upload your frame image + Mandarin audio → Generate lip-synced video
+                </p>
+            </div>
+        </div>
+
+        <!-- Step 5: Compare Results -->
+        <div class="step">
+            <div class="step-title">
+                <span class="step-number">5</span>
+                Compare Results
+            </div>
+            <div class="grid-2">
+                <div>
+                    <h3 style="font-size: 16px; margin-bottom: 10px; color: #333;">Original (Russian)</h3>
+                    <div id="originalComparison" style="background: #f8f9fa; padding: 20px; border-radius: 8px; text-align: center; min-height: 200px;">
+                        <p style="color: #999;">Upload video to see preview</p>
+                    </div>
+                </div>
+                <div>
+                    <h3 style="font-size: 16px; margin-bottom: 10px; color: #333;">Final Result (Mandarin)</h3>
+                    <div style="background: #f8f9fa; padding: 20px; border-radius: 8px;">
+                        <div class="upload-zone" id="finalUpload">
+                            <p style="font-size: 40px; margin-bottom: 8px;">🎬</p>
+                            <p style="font-weight: 600; font-size: 14px;">Upload final video from NVIDIA Maxine</p>
+                            <input type="file" id="finalInput" accept="video/*">
+                        </div>
+                        <div class="video-preview" id="finalPreview">
+                            <video controls id="finalVideo"></video>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let extractedAudioBlob = null;
+        let originalVideoElement = null;
+
+        // Video Upload Handling
+        const videoUploadZone = document.getElementById('videoUpload');
+        const videoInput = document.getElementById('videoInput');
+        const videoPreview = document.getElementById('videoPreview');
+        const originalVideo = document.getElementById('originalVideo');
+        const videoInfo = document.getElementById('videoInfo');
+        const videoButtons = document.getElementById('videoButtons');
+
+        videoUploadZone.addEventListener('click', () => videoInput.click());
+
+        videoUploadZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            videoUploadZone.classList.add('dragover');
+        });
+
+        videoUploadZone.addEventListener('dragleave', () => {
+            videoUploadZone.classList.remove('dragover');
+        });
+
+        videoUploadZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            videoUploadZone.classList.remove('dragover');
+            const file = e.dataTransfer.files[0];
+            if (file && file.type.startsWith('video/')) {
+                handleVideoUpload(file);
+            }
+        });
+
+        videoInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) handleVideoUpload(file);
+        });
+
+        function handleVideoUpload(file) {
+            const url = URL.createObjectURL(file);
+            originalVideo.src = url;
+            originalVideoElement = originalVideo;
+            videoPreview.style.display = 'block';
+            videoButtons.style.display = 'flex';
+
+            const sizeMB = (file.size / (1024 * 1024)).toFixed(2);
+            videoInfo.style.display = 'block';
+            videoInfo.innerHTML = `<strong>File:</strong> ${file.name} | <strong>Size:</strong> ${sizeMB} MB`;
+
+            document.getElementById('audioStatus').textContent = 'Ready to extract audio';
+            document.getElementById('audioStatus').className = 'status ready';
+            document.getElementById('extractFrameBtn').disabled = false;
+
+            // Update comparison
+            const originalComparison = document.getElementById('originalComparison');
+            originalComparison.innerHTML = `<video controls style="width: 100%; border-radius: 8px;" src="${url}"></video>`;
+        }
+
+        function resetVideo() {
+            videoInput.value = '';
+            videoPreview.style.display = 'none';
+            videoInfo.style.display = 'none';
+            videoButtons.style.display = 'none';
+            originalVideo.src = '';
+            document.getElementById('audioPlayer').style.display = 'none';
+            document.getElementById('audioButtons').style.display = 'none';
+            document.getElementById('audioStatus').textContent = 'Waiting for video upload...';
+            document.getElementById('audioStatus').className = 'status waiting';
+            document.getElementById('originalComparison').innerHTML = '<p style="color: #999;">Upload video to see preview</p>';
+        }
+
+        // Audio Extraction
+        function extractAudio() {
+            if (!originalVideo.src) {
+                alert('Please upload a video first');
+                return;
+            }
+
+            const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            const source = audioContext.createMediaElementSource(originalVideo);
+            const destination = audioContext.createMediaStreamDestination();
+            source.connect(destination);
+            source.connect(audioContext.destination);
+
+            const mediaRecorder = new MediaRecorder(destination.stream);
+            const chunks = [];
+
+            mediaRecorder.ondataavailable = (e) => chunks.push(e.data);
+            mediaRecorder.onstop = () => {
+                extractedAudioBlob = new Blob(chunks, { type: 'audio/webm' });
+                const audioUrl = URL.createObjectURL(extractedAudioBlob);
+                const audioPlayer = document.getElementById('audioPlayer');
+                audioPlayer.src = audioUrl;
+                audioPlayer.style.display = 'block';
+                document.getElementById('audioButtons').style.display = 'flex';
+                document.getElementById('audioStatus').textContent = 'Audio extracted successfully!';
+                document.getElementById('audioStatus').className = 'status ready';
+            };
+
+            originalVideo.currentTime = 0;
+            originalVideo.play();
+            mediaRecorder.start();
+
+            setTimeout(() => {
+                mediaRecorder.stop();
+                originalVideo.pause();
+                originalVideo.currentTime = 0;
+            }, Math.min(originalVideo.duration * 1000, 30000));
+        }
+
+        function downloadAudio() {
+            if (!extractedAudioBlob) {
+                alert('Please extract audio first');
+                return;
+            }
+            const url = URL.createObjectURL(extractedAudioBlob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'russian_audio.webm';
+            a.click();
+        }
+
+        // Mandarin Audio Upload
+        const mandarinUploadZone = document.getElementById('mandarinUpload');
+        const mandarinInput = document.getElementById('mandarinInput');
+        const mandarinPlayer = document.getElementById('mandarinPlayer');
+
+        mandarinUploadZone.addEventListener('click', () => mandarinInput.click());
+        mandarinInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                const url = URL.createObjectURL(file);
+                mandarinPlayer.src = url;
+                mandarinPlayer.style.display = 'block';
+            }
+        });
+
+        // Frame Extraction
+        function extractFrame() {
+            if (!originalVideo.src) {
+                alert('Please upload a video first');
+                return;
+            }
+
+            const canvas = document.getElementById('frameCanvas');
+            const ctx = canvas.getContext('2d');
+
+            canvas.width = originalVideo.videoWidth;
+            canvas.height = originalVideo.videoHeight;
+
+            originalVideo.currentTime = 2;
+            originalVideo.addEventListener('seeked', function captureFrame() {
+                ctx.drawImage(originalVideo, 0, 0, canvas.width, canvas.height);
+
+                canvas.toBlob((blob) => {
+                    const url = URL.createObjectURL(blob);
+                    const framePreview = document.getElementById('framePreview');
+                    framePreview.src = url;
+                    framePreview.style.display = 'block';
+                    document.getElementById('frameButtons').style.display = 'flex';
+                });
+
+                originalVideo.removeEventListener('seeked', captureFrame);
+            });
+        }
+
+        function downloadFrame() {
+            const canvas = document.getElementById('frameCanvas');
+            canvas.toBlob((blob) => {
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'video_frame.jpg';
+                a.click();
+            }, 'image/jpeg', 0.95);
+        }
+
+        // Final Result Upload
+        const finalUploadZone = document.getElementById('finalUpload');
+        const finalInput = document.getElementById('finalInput');
+        const finalPreview = document.getElementById('finalPreview');
+        const finalVideo = document.getElementById('finalVideo');
+
+        finalUploadZone.addEventListener('click', () => finalInput.click());
+        finalInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                const url = URL.createObjectURL(file);
+                finalVideo.src = url;
+                finalPreview.style.display = 'block';
+            }
+        });
+    </script>
+</body>
+</html>

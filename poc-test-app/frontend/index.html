@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NVIDIA Translation POC - Test App</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎥 Live Translation Test</h1>
+            <p class="subtitle">Russian ↔ Mandarin | Powered by NVIDIA</p>
+        </div>
+
+        <div class="warning-box">
+            <strong>⚠️ TEST MODE ONLY</strong>
+            <p>This is a proof-of-concept application. Not for production use.</p>
+            <p><strong>Current GCP Cost:</strong> ~$1.11/hour while running</p>
+        </div>
+
+        <div class="role-selection">
+            <div class="role-card" onclick="window.location.href='streamer.html'">
+                <div class="icon">📹</div>
+                <h2>Streamer</h2>
+                <p>Broadcast in Russian</p>
+                <p class="info">Your video will be translated to Mandarin</p>
+                <button class="btn btn-primary">Start Broadcasting</button>
+            </div>
+
+            <div class="role-card" onclick="window.location.href='viewer.html'">
+                <div class="icon">👁️</div>
+                <h2>Viewer</h2>
+                <p>Watch in Mandarin</p>
+                <p class="info">See live translation with lip-sync</p>
+                <button class="btn btn-secondary">Join as Viewer</button>
+            </div>
+        </div>
+
+        <div class="info-section">
+            <h3>Test Configuration</h3>
+            <div class="config-grid">
+                <div class="config-item">
+                    <strong>Max Streamers:</strong> 1
+                </div>
+                <div class="config-item">
+                    <strong>Max Viewers:</strong> 3
+                </div>
+                <div class="config-item">
+                    <strong>Translation:</strong> Russian → Mandarin
+                </div>
+                <div class="config-item">
+                    <strong>Features:</strong> ASR + TTS + Lip-Sync
+                </div>
+            </div>
+        </div>
+
+        <div class="cost-tracker">
+            <h3>💰 Cost Tracker</h3>
+            <p>GCP Resources Running:</p>
+            <ul>
+                <li>1 × n1-standard-8 VM: $0.38/hour</li>
+                <li>1 × NVIDIA L4 GPU: $0.73/hour</li>
+                <li><strong>Total: $1.11/hour</strong></li>
+            </ul>
+            <p class="cost-warning">💡 Remember to run <code>./deployment/cleanup.sh</code> when done!</p>
+        </div>
+
+        <div class="status-section">
+            <h3>System Status</h3>
+            <div id="status-indicators">
+                <div class="status-item">
+                    <span class="status-dot" id="signaling-status"></span>
+                    <span>Signaling Server</span>
+                </div>
+                <div class="status-item">
+                    <span class="status-dot" id="gcp-status"></span>
+                    <span>GCP Processor</span>
+                </div>
+                <div class="status-item">
+                    <span class="status-dot" id="nvidia-status"></span>
+                    <span>NVIDIA Services</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Check if signaling server is running
+        async function checkStatus() {
+            try {
+                const response = await fetch('http://localhost:3000/health');
+                if (response.ok) {
+                    document.getElementById('signaling-status').className = 'status-dot online';
+                }
+            } catch (e) {
+                document.getElementById('signaling-status').className = 'status-dot offline';
+            }
+        }
+
+        checkStatus();
+        setInterval(checkStatus, 5000);
+    </script>
+</body>
+</html>

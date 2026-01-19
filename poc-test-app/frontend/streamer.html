@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Streamer - NVIDIA Translation Test</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📹 Streamer Mode</h1>
+            <p class="subtitle">Broadcasting in Russian → Translating to Mandarin</p>
+            <a href="index.html" class="back-link">← Back</a>
+        </div>
+
+        <div class="status-bar">
+            <div class="status-item">
+                <span class="label">Status:</span>
+                <span id="connection-status" class="value">Disconnected</span>
+            </div>
+            <div class="status-item">
+                <span class="label">Viewers:</span>
+                <span id="viewer-count" class="value">0</span>
+            </div>
+            <div class="status-item">
+                <span class="label">Latency:</span>
+                <span id="latency" class="value">-- ms</span>
+            </div>
+            <div class="status-item">
+                <span class="label">GPU:</span>
+                <span id="gpu-usage" class="value">--%</span>
+            </div>
+        </div>
+
+        <div class="video-grid">
+            <div class="video-container">
+                <h3>Your Camera (Russian)</h3>
+                <video id="localVideo" autoplay muted playsinline></video>
+                <div class="video-overlay">
+                    <div class="recording-indicator" id="recording-indicator" style="display: none;">
+                        <span class="red-dot"></span> LIVE
+                    </div>
+                </div>
+            </div>
+
+            <div class="video-container">
+                <h3>Translated Preview (Mandarin)</h3>
+                <video id="translatedVideo" autoplay playsinline></video>
+                <div class="video-overlay">
+                    <span id="translation-status">Waiting for translation...</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="controls">
+            <button id="startBtn" class="btn btn-large btn-success" onclick="startBroadcast()">
+                🎙️ Start Broadcasting
+            </button>
+            <button id="stopBtn" class="btn btn-large btn-danger" onclick="stopBroadcast()" style="display: none;">
+                ⏹️ Stop Broadcasting
+            </button>
+        </div>
+
+        <div class="metrics-panel">
+            <h3>📊 Performance Metrics</h3>
+            <div class="metrics-grid">
+                <div class="metric-card">
+                    <div class="metric-label">Audio Capture</div>
+                    <div class="metric-value" id="metric-capture">-- ms</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">ASR (Riva)</div>
+                    <div class="metric-value" id="metric-asr">-- ms</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">Translation (NIM)</div>
+                    <div class="metric-value" id="metric-translation">-- ms</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">TTS (NeMo)</div>
+                    <div class="metric-value" id="metric-tts">-- ms</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">Lip-Sync (Maxine)</div>
+                    <div class="metric-value" id="metric-lipsync">-- ms</div>
+                </div>
+                <div class="metric-card highlighted">
+                    <div class="metric-label">Total Latency</div>
+                    <div class="metric-value" id="metric-total">-- ms</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="transcript-panel">
+            <h3>📝 Live Transcript</h3>
+            <div class="transcript-box" id="transcript">
+                <div class="transcript-item">
+                    <span class="lang-label">RU:</span>
+                    <span class="text">Waiting for audio...</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="cost-warning">
+            ⚠️ GCP costs: $1.11/hour while broadcasting
+        </div>
+    </div>
+
+    <script src="js/webrtc.js"></script>
+    <script src="js/metrics.js"></script>
+    <script>
+        let localStream;
+        let peerConnections = {}; // Store peer connections for each viewer
+        let socket;
+        let isStreaming = false;
+
+        async function startBroadcast() {
+            try {
+                // Get camera and microphone
+                localStream = await navigator.mediaDevices.getUserMedia({
+                    video: { width: 1280, height: 720 },
+                    audio: {
+                        echoCancellation: true,
+                        noiseSuppression: true,
+                        sampleRate: 16000
+                    }
+                });
+
+                document.getElementById('localVideo').srcObject = localStream;
+
+                // Connect to signaling server
+                socket = new WebSocket('ws://34.138.147.138:3000');
+
+                socket.onopen = () => {
+                    console.log('Connected to signaling server');
+                    socket.send(JSON.stringify({
+                        type: 'join',
+                        role: 'streamer'
+                    }));
+
+                    document.getElementById('connection-status').textContent = 'Connected';
+                    document.getElementById('connection-status').className = 'value online';
+                    document.getElementById('recording-indicator').style.display = 'flex';
+
+                    isStreaming = true;
+                    document.getElementById('startBtn').style.display = 'none';
+                    document.getElementById('stopBtn').style.display = 'inline-block';
+                };
+
+                socket.onmessage = handleSignalingMessage;
+
+            } catch (error) {
+                console.error('Error starting broadcast:', error);
+                alert('Failed to access camera/microphone. Please grant permissions.');
+            }
+        }
+
+        function stopBroadcast() {
+            if (localStream) {
+                localStream.getTracks().forEach(track => track.stop());
+            }
+
+            // Close all peer connections
+            Object.values(peerConnections).forEach(pc => pc.close());
+            peerConnections = {};
+
+            if (socket) {
+                socket.close();
+            }
+
+            isStreaming = false;
+            document.getElementById('startBtn').style.display = 'inline-block';
+            document.getElementById('stopBtn').style.display = 'none';
+            document.getElementById('connection-status').textContent = 'Disconnected';
+            document.getElementById('connection-status').className = 'value offline';
+            document.getElementById('recording-indicator').style.display = 'none';
+        }
+
+        function handleSignalingMessage(event) {
+            const message = JSON.parse(event.data);
+
+            switch (message.type) {
+                case 'viewer-count':
+                    document.getElementById('viewer-count').textContent = message.count;
+                    break;
+
+                case 'new-viewer':
+                    // Create WebRTC connection for new viewer
+                    createPeerConnection(message.viewerId);
+                    break;
+
+                case 'answer':
+                    // Handle answer from viewer
+                    handleAnswer(message.viewerId, message.answer);
+                    break;
+
+                case 'ice-candidate':
+                    // Handle ICE candidate from viewer
+                    if (message.viewerId && peerConnections[message.viewerId]) {
+                        peerConnections[message.viewerId].addIceCandidate(
+                            new RTCIceCandidate(message.candidate)
+                        ).catch(e => console.error('Error adding ICE candidate:', e));
+                    }
+                    break;
+
+                case 'metrics':
+                    updateMetrics(message.data);
+                    break;
+
+                case 'transcript':
+                    updateTranscript(message.russian, message.mandarin);
+                    break;
+            }
+        }
+
+        async function createPeerConnection(viewerId) {
+            console.log('Creating peer connection for viewer:', viewerId);
+
+            const pc = new RTCPeerConnection({
+                iceServers: [
+                    { urls: 'stun:stun.l.google.com:19302' },
+                    { urls: 'stun:stun1.l.google.com:19302' },
+                    {
+                        urls: 'turn:openrelay.metered.ca:80',
+                        username: 'openrelayproject',
+                        credential: 'openrelayproject'
+                    },
+                    {
+                        urls: 'turn:openrelay.metered.ca:443',
+                        username: 'openrelayproject',
+                        credential: 'openrelayproject'
+                    }
+                ]
+            });
+
+            peerConnections[viewerId] = pc;
+
+            // Add local stream tracks to peer connection
+            localStream.getTracks().forEach(track => {
+                pc.addTrack(track, localStream);
+                console.log('Added track to peer connection:', track.kind);
+            });
+
+            // Handle ICE candidates
+            pc.onicecandidate = (event) => {
+                if (event.candidate) {
+                    socket.send(JSON.stringify({
+                        type: 'ice-candidate',
+                        candidate: event.candidate,
+                        viewerId: viewerId
+                    }));
+                }
+            };
+
+            // Handle connection state changes
+            pc.onconnectionstatechange = () => {
+                console.log('Connection state for viewer', viewerId, ':', pc.connectionState);
+                if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed') {
+                    delete peerConnections[viewerId];
+                }
+            };
+
+            // Create and send offer
+            try {
+                const offer = await pc.createOffer();
+                await pc.setLocalDescription(offer);
+
+                socket.send(JSON.stringify({
+                    type: 'offer',
+                    offer: offer,
+                    viewerId: viewerId
+                }));
+
+                console.log('Sent offer to viewer:', viewerId);
+            } catch (error) {
+                console.error('Error creating offer:', error);
+            }
+        }
+
+        async function handleAnswer(viewerId, answer) {
+            const pc = peerConnections[viewerId];
+            if (pc) {
+                try {
+                    await pc.setRemoteDescription(new RTCSessionDescription(answer));
+                    console.log('Set remote description for viewer:', viewerId);
+                } catch (error) {
+                    console.error('Error setting remote description:', error);
+                }
+            }
+        }
+
+        function updateMetrics(metrics) {
+            if (metrics.capture) document.getElementById('metric-capture').textContent = metrics.capture + ' ms';
+            if (metrics.asr) document.getElementById('metric-asr').textContent = metrics.asr + ' ms';
+            if (metrics.translation) document.getElementById('metric-translation').textContent = metrics.translation + ' ms';
+            if (metrics.tts) document.getElementById('metric-tts').textContent = metrics.tts + ' ms';
+            if (metrics.lipsync) document.getElementById('metric-lipsync').textContent = metrics.lipsync + ' ms';
+            if (metrics.total) {
+                const totalLatency = metrics.total;
+                document.getElementById('metric-total').textContent = totalLatency + ' ms';
+                document.getElementById('latency').textContent = totalLatency + ' ms';
+
+                // Color code latency
+                const elem = document.getElementById('metric-total');
+                if (totalLatency < 500) {
+                    elem.style.color = '#28a745';
+                } else if (totalLatency < 1000) {
+                    elem.style.color = '#ffc107';
+                } else {
+                    elem.style.color = '#dc3545';
+                }
+            }
+        }
+
+        function updateTranscript(russian, mandarin) {
+            const transcriptBox = document.getElementById('transcript');
+            const item = document.createElement('div');
+            item.className = 'transcript-item';
+            item.innerHTML = `
+                <div><span class="lang-label">RU:</span> <span class="text">${russian}</span></div>
+                <div><span class="lang-label">ZH:</span> <span class="text">${mandarin}</span></div>
+            `;
+            transcriptBox.insertBefore(item, transcriptBox.firstChild);
+
+            // Keep only last 10 items
+            while (transcriptBox.children.length > 10) {
+                transcriptBox.removeChild(transcriptBox.lastChild);
+            }
+        }
+
+        // Cleanup on page unload
+        window.addEventListener('beforeunload', () => {
+            if (isStreaming) {
+                stopBroadcast();
+            }
+        });
+    </script>
+</body>
+</html>
