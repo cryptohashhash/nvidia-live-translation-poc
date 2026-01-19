@@ -44,9 +44,23 @@ Thumbs.db
 *.temp
 .cache/
 
-# API keys (if any accidentally committed)
+# API keys and sensitive files
 **/config/keys.js
 **/config/secrets.json
+*_API_KEY*
+*api_key*
+*secret*
+*credential*
+translate_audio.py
+process_IMG_9502.py
+full_automation.py
+complete_pipeline.py
+auto_transcribe.py
+quick_translate.py
+nvidia_translation_test.py
+SUMMARY.md
+DEPLOYMENT_INFO.md
+TEST_LINK_READY.md
 
 # Claude project files (internal)
 .claude/
